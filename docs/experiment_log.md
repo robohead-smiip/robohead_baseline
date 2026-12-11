@@ -1,0 +1,51 @@
+# Track 1 实验台账
+
+运行编号 `track1-oseYHpwm`，目录 `/data/projects/roboheard/workspaces/zhuyongqi/workdir/runs/track1-oseYHpwm/`。
+
+## 环境快照
+
+| 组件 | 版本 |
+| --- | --- |
+| NeMo Speech | 3.1.0+dff4ec85a0（外层 `dff4ec85a0bc99956448da1c2978077fe6999ee1`） |
+| robohead_baseline | `2b7947e3…` + 分支 `v100-precision`（`819104d`） |
+| torch / torchaudio | 2.10.0+cu128 |
+| transformers | 4.57.6 |
+| qwen-asr | 0.0.6（nagisa 0.2.11、soynlp 0.0.493） |
+| lhotse | 2.0.1（由 2.0.0a6 升级） |
+| meeteval | 0.4.3 |
+| cupy | 13.6.0 |
+| GPU | Tesla V100-PCIE-32GB ×2（共享） |
+| 精度 | 分段 FP32，识别 FP16 |
+
+## 模型
+
+| 权重 | 目录 | 大小 | 校验 |
+| --- | --- | ---: | --- |
+| Nemotron-3-Diarization | `track1/models/Nemotron-3-Diarization` | 190 MB | sha256 `867c53f552998f77…` |
+| Qwen3-ASR-1.7B | `track1/models/Qwen3-ASR-1.7B` | 4.4 GB | 分片 4220320824 + 478200688 bytes |
+| Qwen3-ASR-FT-robohead | `track1/models/Qwen3-ASR-FT-robohead` | 3.9 GB | 单文件 safetensors |
+
+## 实验记录
+
+| 序号 | 日期 | 分区 | 内容 | 结果 | 备注 |
+| ---: | --- | --- | --- | --- | --- |
+| 1 | 2026-12-11 | — | 环境自检（ODAS 编译、依赖修正、check_setup --gpu） | 通过 | 无 root，ODAS 用 micromamba 依赖前缀编译 |
+| 2 | 2026-12-11 | train/val | stage 0 生成固定划分 | 135/24.893 h，28/5.044 h | 与官方数字一致 |
+| 3 | 2026-12-11 | smoke（S031） | 前端 + B001 识别 + 评分 | tcpCER 40.27% | 前端 2:28，识别评分 2:09，显存约 5 GB |
+| 4 | 2026-12-11 | val | 前端 stage 2–3 | 46 min | 28/28 会话产出 pred.rttm 与 segments.json |
+| 5 | 2026-12-11 | val | B001（Qwen3-ASR-1.7B） | **50.18%** (I 5055 / D 16793 / S 10401, N 64272) | 官方 52.82% |
+| 6 | 2026-12-11 | val | B002（Qwen3-ASR-FT-robohead） | **47.90%** (I 5602 / D 15517 / S 9665) | 官方 50.49% |
+| 7 | 2026-12-11 | val | 用保存预测重算（stage 1） | 50.1758% / 47.8964% | 与首次评分逐位一致 |
+| 8 | — | dev | 独立开发分区 | 待评 | 未拿到 dev 数据包 |
+
+## 异常与处理
+
+| 现象 | 原因 | 处理 |
+| --- | --- | --- |
+| `nemo.collections.asr` 导入报 `has_graph_restorable_sources` 缺失 | lhotse 2.0.0a6 过旧 | 升级到 lhotse 2.0.1 |
+| `qwen_asr` 导入缺 `nagisa` | 依赖未装 | 装 nagisa 0.2.11、soynlp 0.0.493 |
+| `funasr` 导入缺 `kaldiio` | 依赖未装 | 装 kaldiio |
+| ODAS 编译 `fftw3.h not found` | 系统无开发包 | 依赖前缀 + `-I$BUILD/include`、`-L$BUILD/lib` |
+| 数据解压全部 “incorrect password” | 分卷 ZIP 为 ZipCrypto 加密 | 用口令 `RoboHEARD` 解压 |
+| 权重下载 `Network is unreachable` | huggingface.co 不可达 | 改用 `hf-mirror.com` |
+| V100 上 bf16 精度不可用 | Volta 无原生 BF16 | 分段 FP32 / 识别 FP16，环境变量控制精度 |
