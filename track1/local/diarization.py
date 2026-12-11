@@ -1,6 +1,7 @@
 """Run the NeMo offline diarization entry point."""
 
 import json
+import os
 import subprocess
 import sys
 
@@ -31,7 +32,7 @@ def diarize(root, duration, config):
         f'out_rttm_dir={root / "pred_rttms"}',
         'out_preds_tensors=null',
         'cuda=0',
-        'precision=bf16',
+        f"precision={os.environ.get('ROBOHEARD_DIAR_PRECISION', 'bf16')}",
         'batch_size=1',
         'num_workers=0',
         'collar=0.0',

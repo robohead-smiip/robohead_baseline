@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import os
 from pathlib import Path
 
 import torch
@@ -19,7 +20,7 @@ def recognize(args):
     model_path = args.model_path or yaml.safe_load(args.config.read_text())['asr_model']
     model = Qwen3ASRModel.from_pretrained(
         str(model_path),
-        dtype=torch.bfloat16,
+        dtype=getattr(torch, os.environ.get('ROBOHEARD_ASR_DTYPE', 'bfloat16')),
         device_map='cuda:0',
         max_inference_batch_size=args.batch_size,
         max_new_tokens=512,
