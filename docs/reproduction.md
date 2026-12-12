@@ -125,6 +125,44 @@ bash run_track1.sh --stage 6 --stop-stage 7 --split val --data-root $DATA/val \
 
 显存：本任务在 GPU0 上峰值约 5–8 GB（同卡另有他人 22.6 GB 常驻，整卡采样峰值 27604 MiB）。共享卡是当前主要风险，显存吃紧时 `--gpu-id` 需切换到空闲卡。
 
+## 7.1 独立 dev 分区（流程已就绪，成绩待官方数据包）
+
+组委会 dev 包截至 2026-12-12 未到服务器（`shared/datasets/` 只有 train 相关，`workspaces/zhuyongqi/data/RoboHEARD/` 只有 `train`）。为让 dev 段一到就能一键出结果，已写好 `workspaces/zhuyongqi/bin/run_dev.sh`，自动识别三种数据形态：
+
+| 形态 | 目录特征 | 清单生成 | 评分阶段 |
+| --- | --- | --- | --- |
+| A | `Audio_AEC/` + `DOC_AEC/` | `utils/prepare_data.py --split-dir --output-dir` | stage 7 |
+| B | 仅 `Audio_AEC/` | `utils/prepare_manifest.py`（需 16 kHz PCM16、单文件 6 声道或 6 个同步单声道） | stage 6（成绩登记“待评分”） |
+| C | 已有 `sessions.csv`（可含 `reference.seglst.json`） | 直接使用 | 有参考则 7，否则 6 |
+
+调用方式（数据到齐后仅这一行）：
+
+```bash
+run_dev.sh /path/to/dev包或dev目录 [运行目录]
+```
+
+流程内部分块执行 stage 2–3 → stage 6（B001、B002），每块独立日志，末尾自动汇总片段数、覆盖会话数、空片段数与 tcpCER。
+
+**已用形态 B 做过端到端演练**（模拟 dev 分区 `workspaces/zhuyongqi/data/devsim/`，取 train 的 S031、S032 两个会话仅保留音频，无参考标注），运行编号 `track1-devsim`：
+
+| 块 | 耗时 | 结果 |
+| --- | --- | --- |
+| 清单（prepare_manifest + 路径绝对化） | < 1 s | 2 会话，707.12 s / 669.01 s |
+| 前端 stage 2–3 | 4 min 00 s（14:42:36→14:46:36） | segments.json 472 窗口（S031 229 / S032 243） |
+| B001 stage 6 | 4 min 08 s（→14:50:44） | 472 片段、2/2 会话、空文本 0、非法时间戳 0、4772 字符 |
+| B002 stage 6 | 3 min 24 s（→14:54:08） | 472 片段、2/2 会话、空文本 0、非法时间戳 0、4092 字符 |
+
+合计 11 min 32 s，产物 485 MB。时间戳范围 0.06→701.54 s，与音频时长一致。
+
+演练中发现并已修掉的问题：`prepare_manifest.py` 写出的 `audio_filepath` 是相对 `--data-root` 的路径，而前端按 `data_dir` 解析，直接跑会报 `LibsndfileError: Error opening .../data/dev/Audio_AEC/xxx.wav`；`run_dev.sh` 中增加了一步把 `audio_filepath` / `audio_channels` 全部转绝对路径。
+
+重复文字抽检（手册要求的一项）：
+
+- B001 最高频文本 `小亮，小亮。` ×18、`嗯。` ×15、`啊。` ×9
+- B002 最高频文本 `小量小量` ×23、`哦` ×14、`对` ×14
+
+两者都把同一呼语反复识别成同形文本，属 ASR 在低信噪比片段上的常见退路（非重复解码循环，片段数与时间戳均正常、无重叠）。
+
 ## 8. 产物位置
 
 运行目录 `/data/projects/roboheard/workspaces/zhuyongqi/workdir/runs/track1-oseYHpwm/`：
@@ -137,7 +175,7 @@ bash run_track1.sh --stage 6 --stop-stage 7 --split val --data-root $DATA/val \
 
 ## 9. 已知问题与待办
 
-1. 独立 dev 分区数据包尚未拿到，dev 两行成绩待补；拿到后按同流程跑 stage 2/3/6/7（仅有音频时止于 stage 6，登记“待评分”）。
+1. 独立 dev 分区数据包尚未拿到，dev 两行成绩待补。`bin/run_dev.sh` 已就绪并用“仅音频”模拟分区验证通过（见 7.1）；拿到官方包后执行一行即可出成绩（仅有音频时止于 stage 6，登记“待评分”）。
 2. 服务器到 huggingface.co 不通，权重经 `hf-mirror.com` 下载；网络抖动时需重试。
 3. GPU 与他人共享，长时间运行需关注他人任务对显存的抢占。
 4. 数据解压后中间 ZIP（289 GB）仍在 `workspaces/zhuyongqi/`，确认无需重解压后可删除。

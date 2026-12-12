@@ -37,8 +37,9 @@
 | 5 | 2026-12-11 | val | B001（Qwen3-ASR-1.7B） | **50.18%** (I 5055 / D 16793 / S 10401, N 64272) | 官方 52.82% |
 | 6 | 2026-12-11 | val | B002（Qwen3-ASR-FT-robohead） | **47.90%** (I 5602 / D 15517 / S 9665) | 官方 50.49% |
 | 7 | 2026-12-11 | val | 用保存预测重算（stage 1） | 50.1758% / 47.8964% | 与首次评分逐位一致 |
-| 8 | — | dev | 独立开发分区 | 待评 | 未拿到 dev 数据包 |
+| 8 | — | dev | 独立开发分区（真实数据） | 待评分 | 截至 2026-12-12 组委会 dev 包未到服务器 |
 | 9 | 2026-12-12 | val | 新运行目录 track1-OLedDZ4Z 全量复跑（前端 2724 s → B001 3022 s → B002 2772 s，合计 2 h 22 min） | **50.1758% / 47.8964%** | 与第 5–7 行逐位一致；两份预测 6970 段、28/28 会话、空文本 0、非法时间戳 0；本进程显存峰值前端 7626 MiB、识别 5216 MiB |
+| 10 | 2026-12-12 | dev（模拟） | `bin/run_dev.sh` 端到端演练：S031、S032 仅音频构造 `data/devsim/`，无参考标注 | 两模型各 472 片段、2/2 会话、空文本 0、tcpCER 待评分 | 前端 4:00、B001 4:08、B002 3:24，合计 **11 min 32 s**，产物 485 MB；覆盖形态 B（仅音频）路径 |
 
 ## 异常与处理
 
@@ -51,3 +52,4 @@
 | 数据解压全部 “incorrect password” | 分卷 ZIP 为 ZipCrypto 加密 | 用口令 `RoboHEARD` 解压 |
 | 权重下载 `Network is unreachable` | huggingface.co 不可达 | 改用 `hf-mirror.com` |
 | V100 上 bf16 精度不可用 | Volta 无原生 BF16 | 分段 FP32 / 识别 FP16，环境变量控制精度 |
+| dev 演练前端报 `LibsndfileError: Error opening .../data/dev/Audio_AEC/S031.wav` | `prepare_manifest.py` 写相对 `--data-root` 的路径，前端按 `data_dir` 解析 | `run_dev.sh` 增加一步把 `audio_filepath`、`audio_channels` 转绝对路径后重跑通过 |
