@@ -114,6 +114,30 @@ bash run_track1.sh --stage 6 --stop-stage 7 --split val --data-root $DATA/val \
 
 两份预测均覆盖 28/28 会话，空识别会话 0，空词片段 0，参考与假设无自重叠。
 
+### 6.1 用保存预测重算分数（复核）
+
+评分与识别解耦：只读取已保存的 `hypothesis.seglst.json`，重新执行 meeteval 评分，不触碰 GPU、不重跑推理。
+
+```bash
+cd "$BASE/track1"; export PYTHONPATH="$SPEECH"
+bash ../robohead_evaluate_v1.sh --track 1 --stage 1 \
+  --manifest-csv "$DATA/val/sessions.csv" \
+  --reference-json "$DATA/val/reference.seglst.json" \
+  --hypothesis-json "$RUN/B002/val/hypothesis.seglst.json" \
+  --output-dir "$RUN/rescore/B002/val"
+```
+
+两个运行目录均已各做一遍，结果与首次评分逐位一致（含 `accuracy` 整块明细）：
+
+| 运行目录 | 权重 | 首次评分 | 重算 | 一致 |
+| --- | --- | ---: | ---: | --- |
+| track1-oseYHpwm（2026-12-11 21:01） | B001 | 50.17581528503858 | 50.17581528503858 | 是 |
+| track1-oseYHpwm | B002 | 47.896440129449836 | 47.896440129449836 | 是 |
+| track1-OLedDZ4Z（2026-12-14 11:38） | B001 | 50.17581528503858 | 50.17581528503858 | 是 |
+| track1-OLedDZ4Z | B002 | 47.896440129449836 | 47.896440129449836 | 是 |
+
+因此 50.1758% / 47.8964% 只依赖已保存的预测文件与参考标注，可被第三方独立复核。
+
 ## 7. 耗时与显存
 
 | 阶段 | 耗时（val 28 会话，5.044 h 音频） | RTF |
