@@ -86,6 +86,28 @@ bash run_track1.sh --stage 6 --stop-stage 7 --gpu-id 0
 
 Stages 6–7 call [robohead_evaluate_v1.sh](../robohead_evaluate_v1.sh), stages 0–1: ASR inference, then tcpCER scoring.
 
+### Test1
+
+From `track1/`, prepare the manifest from the full six-channel recordings in `test1/Audio_AEC/` (`S001.wav` through `S104.wav`).
+
+```bash
+test1=/absolute/path/to/test1
+data=../data/track1/test1
+mkdir -p "$data"
+for wav in "$test1"/Audio_AEC/S[0-9][0-9][0-9].wav; do
+  printf '%s "%s"\n' "$(basename "$wav" .wav)" "$wav"
+done > "$data/wav.scp"
+
+PYTHONPATH=../.. python ../utils/prepare_manifest.py \
+  --wav-scp "$data/wav.scp" \
+  --data-root "$data" \
+  --output-csv "$data/sessions.csv"
+bash run_track1.sh --split test1 --stage 2 --stop-stage 3
+bash run_track1.sh --split test1 --stage 6
+```
+
+Submit `exp/test1/hypothesis.seglst.json` at the ZIP root.
+
 ## Training and Validation
 
 Input: six-channel 16 kHz PCM16 `Audio_AEC/Sxxx.wav` and `DOC_AEC/Sxxx.TextGrid`.

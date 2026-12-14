@@ -4,8 +4,8 @@ stage=0
 stop_stage=
 gpu_id=0
 split=val
-source_dir=../data/track1/val
-crop_file=conf/session_crop_val.tsv
+source_dir=
+declare crop_file
 leading_seconds=0.5
 trailing_seconds=1.0
 data_dir=../data/track2
@@ -25,6 +25,13 @@ warmup_manifest_csv=
 report_only=false
 
 . ../utils/parse_options.sh || exit 1
+if [ "$split" = test1 ]; then
+  source_dir=${source_dir:-../data/test1}
+  crop_file=${crop_file-conf/session_crop_test1.tsv}
+else
+  source_dir=${source_dir:-../data/track1/val}
+  crop_file=${crop_file-conf/session_crop_val.tsv}
+fi
 [ -n "$stop_stage" ] || stop_stage=$stage
 [ -n "$data_root" ] || data_root=$data_dir/$split
 [ -n "$manifest_csv" ] || manifest_csv=$data_root/sessions.csv
@@ -35,20 +42,27 @@ export CUDA_VISIBLE_DEVICES=$gpu_id
 export PYTHONPATH=../..:$PYTHONPATH
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
 
-# Step 0: Apply fixed session boundaries after Track 1 stage 0.
+# Step 0: Crop AEC recordings for inference.
 if [ "$stage" -le 0 ] && [ "$stop_stage" -ge 0 ]; then
-  options=()
-  [ -z "$crop_file" ] || options+=(--crop-file "$crop_file")
-  python ../utils/prepare_track2_local.py \
-    --split-dir "$source_dir" \
-    --output-dir "$data_root" \
-    --leading-seconds "$leading_seconds" \
-    --trailing-seconds "$trailing_seconds" \
-    "${options[@]}" || exit 1
+  if [ "$split" = test1 ]; then
+    python ../utils/prepare_test1.py \
+      --split-dir "$source_dir" \
+      --crop-file "$crop_file" \
+      --output-dir "$data_root" || exit 1
+  else
+    options=()
+    [ -z "$crop_file" ] || options+=(--crop-file "$crop_file")
+    python ../utils/prepare_track2_local.py \
+      --split-dir "$source_dir" \
+      --output-dir "$data_root" \
+      --leading-seconds "$leading_seconds" \
+      --trailing-seconds "$trailing_seconds" \
+      "${options[@]}" || exit 1
+  fi
 fi
 
 # Step 1: Align and audit speech boundaries for every validation session.
-if [ "$stage" -le 1 ] && [ "$stop_stage" -ge 1 ]; then
+if [ "$split" != test1 ] && [ "$stage" -le 1 ] && [ "$stop_stage" -ge 1 ]; then
   if [ "$align" = true ]; then
     bash ../utils/mfa/run.sh \
       "$data_root" \
@@ -62,7 +76,7 @@ if [ "$stage" -le 1 ] && [ "$stop_stage" -ge 1 ]; then
     --output-csv "$data_root/boundaries.csv" || exit 1
 fi
 
-# Step 2: Run fast inference and real-time replay on all validation sessions.
+# Step 2: Run fast inference and real-time replay on the same sessions.
 if [ "$stage" -le 2 ] && [ "$stop_stage" -ge 2 ]; then
   options=()
   [ -z "$config" ] || options+=(--config "$config")

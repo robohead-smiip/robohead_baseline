@@ -1,6 +1,7 @@
-"""Check six-channel preparation and session boundary audits."""
+"""yakunet3/Check six-channel preparation and session boundary audits."""
 
 import json
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -19,6 +20,45 @@ from robohead_baseline.utils.protocol import load_csv
 
 
 class PreparationTests(unittest.TestCase):
+    def test_test1_audio_only_crops(self):
+        track = Path(__file__).resolve().parents[2] / 'track2'
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / 'test1'
+            aec = source / 'Audio_AEC'
+            aec.mkdir(parents=True)
+            raw = source / 'Audio'
+            raw.mkdir()
+            audio = np.arange(4800 * 6, dtype=np.int16).reshape(-1, 6)
+            for uid in ['S001', 'S002']:
+                sf.write(raw / f'{uid}.wav', np.zeros_like(audio), 16000, subtype='PCM_16')
+            sf.write(aec / 'S001.wav', audio, 16000, subtype='PCM_16')
+            for channel in range(6):
+                sf.write(aec / f'S002_{channel}.wav', audio[:, channel], 16000, subtype='PCM_16')
+            crop = root / 'crops.tsv'
+            crop.write_text('session_id\tspeech_start\tspeech_end\tsource_start\tsource_end\n'
+                            'S001\t0.10\t0.20\t0.04\t0.25\nS002\t0.12\t0.25\t0.01\t0.30\n')
+            output = root / 'prepared'
+            command = [
+                'bash', 'run_track2.sh', '--split', 'test1', '--stage', '0', '--stop-stage', '1',
+                '--source-dir', str(source), '--crop-file', str(crop), '--data-root', str(output),
+            ]
+            subprocess.run(command, cwd=track, check=True)
+            manifest = load_csv(output / 'sessions.csv')
+            self.assertEqual(set(manifest), {'S001', 'S002'})
+            for uid, first, last in [('S001', 640, 4000), ('S002', 160, 4800)]:
+                row = manifest[uid]
+                self.assertEqual(row['evaluation_unit'], 'session')
+                self.assertEqual(float(row['audio_duration_sec']), (last - first) / 16000)
+                data, rate = sf.read(output / row['audio_filepath'], dtype='int16')
+                self.assertEqual(rate, 16000)
+                np.testing.assert_array_equal(data, audio[first:last])
+            self.assertEqual({p.name for p in output.iterdir()}, {'audio', 'sessions.csv'})
+            self.assertNotEqual(subprocess.run(command + ['--source-dir', str(raw)], cwd=track,
+                                               capture_output=True).returncode, 0)
+            (aec / 'S002_5.wav').unlink()
+            self.assertNotEqual(subprocess.run(command, cwd=track, capture_output=True).returncode, 0)
+
     def test_training_duplicate_is_retained_in_dev(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

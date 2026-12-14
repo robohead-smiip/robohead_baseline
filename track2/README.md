@@ -4,7 +4,7 @@
 
 > **Required:** Upload a ZIP archive with the two evaluator-generated files below.
 
-ZIP root: the two UTF-8 files from `exp/val/`.
+ZIP root: the two UTF-8 files from the inference output directory.
 
 ```text
 predict.csv
@@ -179,6 +179,20 @@ bash ../robohead_evaluate_v1.sh \
   --stop-stage 2 \
   --gpu-id 0
 ```
+
+### Test1
+
+Pass the `test1/` directory containing `Audio/` and `Audio_AEC/`. Six synchronized mono files per session (e.g. `S001_0.wav` through `S001_5.wav`) are also supported.
+
+```bash
+bash run_track2.sh \
+  --split test1 \
+  --source-dir /path/to/test1 \
+  --stage 0 \
+  --stop-stage 2
+```
+
+Stage 0 crops each WAV at `source_start` and `source_end` (seconds) from [conf/session_crop_test1.tsv](conf/session_crop_test1.tsv). Stage 2 runs both passes. Submit `predict.csv` and `partial_results.json` from `exp/test1/`.
 
 ## Prepare Validation
 
