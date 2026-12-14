@@ -61,6 +61,33 @@ unzip -P RoboHEARD <zip> 'train/Audio_AEC/*' 'train/DOC_AEC/*' 'train/speakers.c
 - `val/reference.seglst.json`：`a20f40916b70c6e7`
 - `train/sessions.csv`：`563817a424a967e7`
 
+### 3.1 数据与权重溯源
+
+原始发布物为 17 个等大分卷（`part-000`…`part-016`，前 16 卷各 17,179,869,184 B，`part-016` 为 14,685,145,367 B，合计 289,563,052,311 B）。按卷号顺序拼接：
+
+```bash
+ls -v /data/projects/roboheard/shared/datasets/RoboHEARD2027_train_ok/RoboHEARD2027_train.zip.part-* | cat > list.txt
+cat $(cat list.txt) > RoboHEARD2027_train.zip
+sha256sum RoboHEARD2027_train.zip
+```
+
+拼接产物与分卷各自 sha256 的双向校验结果（读 579 GB，35 min 29 s）：
+
+| 对象 | sha256 | 结论 |
+| --- | --- | --- |
+| 拼接后 `RoboHEARD2027_train.zip` | `ff42d3b9be524b3ea97d138b2c953b00cce525f99c248b83e75ec0b9d069361d` | 与分卷逐卷累加一致（`RESULT: SAME`） |
+
+该校验只证明拼接无损，组委会未提供官方 checksum，故无法再向上溯源到原件。
+
+权重来源与校验：
+
+| 权重 | 来源 | commit | 本地校验 |
+| --- | --- | --- | --- |
+| Qwen3-ASR-1.7B（B001） | `Qwen/Qwen3-ASR-1.7B` | `7278e1e7…` | 两分片 4,220,320,824 + 478,200,688 B |
+| Qwen3-ASR-FT-robohead（B002） | `SMIIP-lab/Qwen3-ASR-FT-robohead`（官方微调仓库，README 声明 base_model 为 Qwen3-ASR-1.7B、在 RoboHEARD train 上微调） | `1edb3ddadb9c96833cbfdc8c8b9b382d21009a64` | `model.safetensors` sha256 `c918057dd9ba05a0b9dda02ab7ba4e2fb2c5ebd3f014b369a9ef5f47e6c023f2`，与 HF LFS 记录一致 |
+
+huggingface.co 在本服务器不可达，下载统一走 `HF_ENDPOINT=https://hf-mirror.com`。
+
 ## 4. V100 精度适配
 
 V100 属 Volta（sm_70），无原生 BF16。固定版基线在 `track1/local/diarization.py` 写死 `precision=bf16`，在 `track1/local/recognize.py` 写死 `torch.bfloat16`。
@@ -135,8 +162,47 @@ bash ../robohead_evaluate_v1.sh --track 1 --stage 1 \
 | track1-oseYHpwm | B002 | 47.896440129449836 | 47.896440129449836 | 是 |
 | track1-OLedDZ4Z（2026-12-14 11:38） | B001 | 50.17581528503858 | 50.17581528503858 | 是 |
 | track1-OLedDZ4Z | B002 | 47.896440129449836 | 47.896440129449836 | 是 |
+| track1-OLedDZ4Z-r3（2026-12-14 14:07） | B001 | 50.17581528503858 | 50.17581528503858（3 s） | 是（`scores.json` 整块相等） |
+| track1-OLedDZ4Z-r3 | B002 | 47.896440129449836 | 47.896440129449836（4 s） | 是（`scores.json` 整块相等） |
 
 因此 50.1758% / 47.8964% 只依赖已保存的预测文件与参考标注，可被第三方独立复核。
+
+### 6.2 指标覆盖与工具链限制（不是漏跑）
+
+官方 `track1/README.md` 的成绩表列 tcpCER，正文另提及 cpCER 与 `--score-der`。核对发布版代码后确认：
+
+| 指标 | 官方文档 | 发布版代码实现 | 本次处理 |
+| --- | --- | --- | --- |
+| tcpCER | 成绩表主指标 | `utils/score.py` 输出 `tcpcer_pct` | 已完整复现 |
+| cpCER | 成绩表并列列出 | `utils/score.py` 无 cpCER 计算分支 | 未实现，属工具链限制 |
+| DER | 说明可 `--score-der true` | `robohead_evaluate_v1.sh` 与 `score.py` 均无该参数解析 | 未实现，属工具链限制 |
+
+因此本次仅交付 tcpCER 口径的对照，cpCER / DER 需仓库补实现后才能给出，不能视为复现遗漏。
+
+### 6.3 第三轮独立复跑（track1-OLedDZ4Z-r3，可复核性最强的一组）
+
+为把"复现稳定"从"分数相同"提升到"文件相同"，用全新运行目录再跑一轮完整 val。脚本 `workspaces/zhuyongqi/bin/run_val_r3.sh`：复用同一 DATA（`sessions.csv` 与 `reference.seglst.json` 从上一目录复制并 sha256 双向校验，均一致），输出到独立目录 `workdir/runs/track1-OLedDZ4Z-r3`，不覆盖前两轮任何产物。
+
+运行：2026-12-14 11:42:16 → 14:05:13，合计 2 h 22 min 57 s（8577 s）。
+
+| 块 | 阶段 | 起止 | 耗时 | 与第二轮对比 |
+| --- | --- | --- | ---: | --- |
+| 1 | val 前端 stage 2–3 | 11:42:16 → 12:27:16 | 2700 s（45.0 min） | 第二轮 2724 s |
+| 2 | B001 识别 + 评分 | 12:27:16 → 13:20:55 | 3219 s（53.7 min） | 第二轮 3022 s |
+| 3 | B002 识别 + 评分 | 13:20:55 → 14:05:13 | 2658 s（44.3 min） | 第二轮 2772 s |
+
+一致性（与 `track1-OLedDZ4Z` 逐文件 sha256 比对，四个文件全部相同）：
+
+| 文件 | sha256 | 与第二轮 |
+| --- | --- | --- |
+| B001/val/hypothesis.seglst.json | `b73fc6bba1f0d4ca6a9ce169c4cfc4b1ecb5c73b243263e7aac95d9384d6f36b` | 相同 |
+| B001/val/scores.json | `5946719c57acf9f83f023b10e80ed423bc5241298bf6156a2baf8d5708555455` | 相同 |
+| B002/val/hypothesis.seglst.json | `43aed6d5feb5269e1f704dd4cdcad20e52586ec1fa3874f1ce4356e67f27971a` | 相同 |
+| B002/val/scores.json | `21046b078eae2d69dee8dde7e157a156ded4a0ec353eff67d75194ad90c67001` | 相同 |
+
+即：不止分数相同，**识别输出文件逐字节相同**，评分文件亦逐字节相同。tcpCER 50.175815% / 47.896440%；两份预测各 6970 段、28/28 会话、空文本 0、非法时间戳 0。
+
+结论：在固定 DATA、固定精度（FP32 分段 / FP16 识别）、固定卡型的条件下，该基线在本机是**确定性可复现**的（三轮、两目录，输出位级一致）。
 
 ## 7. 耗时与显存
 
@@ -148,6 +214,16 @@ bash ../robohead_evaluate_v1.sh --track 1 --stage 1 \
 | 单会话 smoke（S031，707 s） | 前端 2 min 28 s + 识别评分 2 min 09 s | — |
 
 显存：本任务在 GPU0 上峰值约 5–8 GB（同卡另有他人 22.6 GB 常驻，整卡采样峰值 27604 MiB）。共享卡是当前主要风险，显存吃紧时 `--gpu-id` 需切换到空闲卡。
+
+第三轮（`-r3`，300 s 采样 30 点，同卡他人基线 22668 MiB）：
+
+| 阶段 | 整卡峰值 | 估算本进程峰值 |
+| --- | ---: | ---: |
+| 前端 stage 2–3 | 30314 MiB | 7646 MiB |
+| B001 识别评分 | 27632 MiB | 4964 MiB |
+| B002 识别评分 | 27884 MiB | 5216 MiB |
+
+另有 60 s 细采样（`logs/mem60.log`，覆盖前端后段与两块识别），本进程估算峰值 8084 MiB，出现在前端 GSS 段，与上一轮 7626 MiB 同量级。跑完 GPU0 回落到 22668 MiB（仅他人进程），无残留。
 
 ## 7.1 独立 dev 分区（流程已就绪，成绩待官方数据包）
 
@@ -189,13 +265,21 @@ run_dev.sh /path/to/dev包或dev目录 [运行目录]
 
 ## 8. 产物位置
 
-运行目录 `/data/projects/roboheard/workspaces/zhuyongqi/workdir/runs/track1-oseYHpwm/`：
+三个运行目录互相独立，任选其一即可复核（三者结果位级相同）：
 
-- `data/{train,val,smoke}/`：会话清单与参考标注
-- `frontend/{val,smoke}/pred.rttm`、`segments.json`
+| 运行目录 | 时间 | 用途 |
+| --- | --- | --- |
+| `track1-oseYHpwm` | 2026-12-11 | 首轮全量（smoke + val + rescore） |
+| `track1-OLedDZ4Z` | 2026-12-12 / 12-14 | 主用目录（smoke + val + rescore，带细采样） |
+| `track1-OLedDZ4Z-r3` | 2026-12-14 | 第三轮独立复跑（val + rescore，位级一致证据） |
+
+以 `track1-OLedDZ4Z-r3` 为例：
+
+- `data/val/`：会话清单与参考标注（与上一目录 sha256 一致）
+- `frontend/val/pred.rttm`、`frontend/val/segments.json`
 - `B001/val/`、`B002/val/`：`hypothesis.seglst.json`、`scores.json`
-- `rescore/{B001,B002}/val/scores.json`：用保存预测重算的分数（与首次评分逐位一致）
-- `logs/`：各阶段完整日志
+- `rescore/{B001,B002}/val/scores.json`：用保存预测重算的分数
+- `logs/`：`r3_all.out`（总输出）、`r3-val-{frontend,B001,B002}.log`（分块日志）、`blocks.txt`（每块耗时）、`snapshots.log`（300 s 显存采样）、`mem60.log`（60 s 细采样）、`rescore-*.log`
 
 ## 9. 已知问题与待办
 
