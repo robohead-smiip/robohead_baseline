@@ -11,6 +11,18 @@ predict.csv
 partial_results.json
 ```
 
+### Prohibited Practices
+
+1. Outputting fixed placeholders or other predetermined text unrelated to the audio.
+2. Buffering the entire stream and deferring recognition until the end.
+3. Deliberately withholding intermediate transcripts.
+4. Reusing fast-pass predictions during real-time replay.
+5. Reading future audio samples or video frames, or using embedded audio tracks.
+6. Altering evaluator timing records.
+
+Selected teams must pass [latency validation](https://github.com/robohead-smiip/robohead_latency_validation) on the designated GPU server.
+The committee may manually review anomalous results even after automated checks pass.
+
 ### Result Format
 
 `predict.csv` contains one fast-pass result per session, with IDs matching `sessions.csv`:

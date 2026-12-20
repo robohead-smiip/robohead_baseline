@@ -16,8 +16,6 @@
 
 Evaluation script: [robohead_evaluate_v1.sh](robohead_evaluate_v1.sh), run from `track1/` or `track2/`.
 
-> **Model verification:** Models from top-ranked participants will be re-evaluated using this script, including evaluation on supplementary datasets.
-
 | Stage | Track 1                         | Track 2                                                     |
 | ----- | ------------------------------- | ----------------------------------------------------------- |
 | `0` | Transcribe prepared GSS windows | Fast inference and real-time replay on identical sessions   |
@@ -31,6 +29,18 @@ Evaluation script: [robohead_evaluate_v1.sh](robohead_evaluate_v1.sh), run from 
 | ----- | ------------- | ---------------------------------------------------------------------------------- |
 | 1     | Lowest tcpCER | Complete timestamped transcripts; collar 5 s                                       |
 | 2     | Lowest tcpCER | ED P95 ≤ 1.5 s; TTFST P95 ≤ 4.5 s; matching normalized final text in both passes |
+
+### Prohibited Practices in Track 2
+
+1. Outputting fixed placeholders or other predetermined text unrelated to the audio.
+2. Buffering the entire stream and deferring recognition until the end.
+3. Deliberately withholding intermediate transcripts.
+4. Reusing fast-pass predictions during real-time replay.
+5. Reading future audio samples or video frames, or using embedded audio tracks.
+6. Altering evaluator timing records.
+
+Selected teams must pass [latency validation](https://github.com/robohead-smiip/robohead_latency_validation) on the designated GPU server.
+The committee may manually review anomalous results even after automated checks pass.
 
 ### tcpCER
 
