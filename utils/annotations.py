@@ -5,9 +5,14 @@ from pathlib import Path
 
 from robohead_baseline.utils.protocol import normalize_text
 
+EMOTION = re.compile(r'(?:happy|angry|sad|surprised)[123](?![0-9])', re.IGNORECASE)
+UNKNOWN = re.compile(r'(?:(?:unknow|unkown|unkonw)+|(?<![a-z])nknow)(?![a-z])', re.IGNORECASE)
+
 
 def clean_transcript(text):
-    text = ' '.join(re.sub(r'<[^>]*>', '', text).split())
+    text = EMOTION.sub('', re.sub(r'<[^>]*>', '', text))
+    text = re.sub(r'unknow(?=[A-Z][a-z])', '', text)
+    text = ' '.join(UNKNOWN.sub('', text).split())
     return text if normalize_text(text) else ''
 
 

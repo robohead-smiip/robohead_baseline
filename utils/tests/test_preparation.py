@@ -11,6 +11,7 @@ from unittest.mock import patch
 import numpy as np
 import soundfile as sf
 
+from robohead_baseline.utils.annotations import clean_transcript
 from robohead_baseline.utils.audio import read_audio
 from robohead_baseline.utils.latency_local import prepare as audit_boundaries
 from robohead_baseline.utils.prepare_data import prepare
@@ -20,6 +21,21 @@ from robohead_baseline.utils.protocol import load_csv
 
 
 class PreparationTests(unittest.TestCase):
+    def test_transcript_markers(self):
+        for raw, expected in [
+            ('happy1，happy2。', ''),
+            ('unknowunknow', ''),
+            ('unknow，nknow。', ''),
+            ('unkown，unkonw。', ''),
+            ('Actionhappy1', 'Action'),
+            ('unknowPro X', 'Pro X'),
+            ('你就cosunknow', '你就cos'),
+            ('happy2cosplay', 'cosplay'),
+            ('happy sad unknown happy12', 'happy sad unknown happy12'),
+        ]:
+            with self.subTest(raw=raw):
+                self.assertEqual(clean_transcript(raw), expected)
+
     def test_test1_audio_only_crops(self):
         track = Path(__file__).resolve().parents[2] / 'track2'
         with tempfile.TemporaryDirectory() as directory:
@@ -94,7 +110,7 @@ class PreparationTests(unittest.TestCase):
             sf.write(source / 'Audio_AEC/S001.wav', audio, 16000, subtype='PCM_16')
             tiers = [
                 ('P001', ['你好<意图：社交闲聊><高兴-低>', '<unknow>', '。', '嗯。']),
-                ('P002', ['小量小量。']),
+                ('P002', ['小量小量happy3。', 'sad1', 'angry2', 'surprised1', 'unknow']),
                 ('audio_server_raw_audio_data', ['这是机器人。']),
                 ('notes', ['不要识别这段注释']),
             ]
